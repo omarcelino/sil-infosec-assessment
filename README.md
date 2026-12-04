@@ -115,3 +115,14 @@ docker compose down
 
 ## Intentional flaws (for the SAST/DAST demo)
 `services/appointments-api/main.py` contains a **SQL injection** and an **IDOR**. Both are marked in the code, with the fixes in comments. Your write-up should show: the finding, how it was detected (or missed), the fix, and a re-scan.
+
+## Lab scope and known limitations
+- **Wazuh rules are written but not deployed or validated.** `wazuh/local_rules.xml` has not been loaded into a running manager, and the rules have not been tested with `wazuh-logtest`.
+- **The SAST gate is intentionally non-blocking.** Semgrep ERROR findings print a warning and do not fail the job, so the intentional demo flaws do not break CI.
+- **The nightly active ZAP scan has not run yet.** Only the quick PR-mode scan has run. The report is in `evidence/zap-findings.md`.
+- **Only the appointments API spec is scanned by ZAP.** `patients-api` has no DAST coverage in CI.
+- **No TLS in the lab.** The gateway serves plain HTTP on `localhost:8080`.
+- **Static lab API keys.** Keys in `gateway/kong.yml` are `CHANGE-ME` placeholders for the lab. Production would use OIDC or JWT.
+- **Regex-only prompt-injection detection.** `services/ai-gateway/main.py` blocks injection with a regex list. It does not use a classifier, so paraphrased attacks can get past it.
+- **The WAF audit log records request headers, including the lab API key.** ModSecurity's JSON writer logs all headers, and `SecAuditLogParts` does not change that. The committed sample in `evidence/` has the key values replaced with `REDACTED`. See `evidence/test-results.md`.
+- **Intentional vulnerabilities are left in for the demo.** The SQL injection and IDOR in `services/appointments-api/main.py` are deliberate. Do not copy that code.
