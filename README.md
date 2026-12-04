@@ -114,15 +114,16 @@ docker compose down
 ```
 
 ## Intentional flaws (for the SAST/DAST demo)
-`services/appointments-api/main.py` contains a **SQL injection** and an **IDOR**. Both are marked in the code, with the fixes in comments. Your write-up should show: the finding, how it was detected (or missed), the fix, and a re-scan.
+`services/appointments-api/main.py` contains a **SQL injection** and an **IDOR** on `main`. Both are marked in the code there. The `remediation` branch has the fixes, with regression tests in `services/*/test_main.py`. Your write-up should show: the finding, how it was detected (or missed), the fix, and a re-scan.
 
 ## Lab scope and known limitations
-- **Wazuh rules are written but not deployed or validated.** `wazuh/local_rules.xml` has not been loaded into a running manager, and the rules have not been tested with `wazuh-logtest`.
+- **Wazuh rules are only partly validated.** `wazuh/local_rules.xml` loads in a manager-only container (wazuh-manager 4.14.11). Rules 100100–100102, 100130 and 100131 pass `wazuh-logtest` positive and negative cases. Rules 100103 and 100104 (per-user frequency) do not fire because `same_field` does not group on the decoded user field. The Sysmon and FIM rules (100110–100111, 100120–100122) are not validated: there is no Windows or FIM sample. See `evidence/wazuh-logtest.txt`.
 - **The SAST gate is intentionally non-blocking.** Semgrep ERROR findings print a warning and do not fail the job, so the intentional demo flaws do not break CI.
 - **The nightly active ZAP scan has not run yet.** Only the quick PR-mode scan has run. The report is in `evidence/zap-findings.md`.
 - **Only the appointments API spec is scanned by ZAP.** `patients-api` has no DAST coverage in CI.
 - **No TLS in the lab.** The gateway serves plain HTTP on `localhost:8080`.
-- **Static lab API keys.** Keys in `gateway/kong.yml` are `CHANGE-ME` placeholders for the lab. Production would use OIDC or JWT.
+- **Static lab API keys.** Keys in `gateway/kong.yml` are `CHANGE-ME` placeholders for the lab (rotated to `-v2`). The earlier placeholder values remain in git history and in historical commands in `evidence/test-results.md`. Production would use OIDC or JWT.
 - **Regex-only prompt-injection detection.** `services/ai-gateway/main.py` blocks injection with a regex list. It does not use a classifier, so paraphrased attacks can get past it.
-- **The WAF audit log records request headers, including the lab API key.** ModSecurity's JSON writer logs all headers, and `SecAuditLogParts` does not change that. The committed sample in `evidence/` has the key values replaced with `REDACTED`. See `evidence/test-results.md`.
-- **Intentional vulnerabilities are left in for the demo.** The SQL injection and IDOR in `services/appointments-api/main.py` are deliberate. Do not copy that code.
+- **The WAF audit log drops only three credential headers.** Requests carrying `apikey`, `Authorization` or `Cookie` have their headers removed from the audit entry (`waf/REQUEST-900-CUSTOM.conf`). Any other sensitive header would still be logged. The committed sample in `evidence/` has the old key values replaced with `REDACTED`. See `evidence/waf-log-redaction.txt`.
+- **Intentional vulnerabilities are left in on `main` only.** The SQL injection and IDOR in `services/appointments-api/main.py` are deliberate on `main`. The `remediation` branch fixes both, and adds facility scoping to `patients-api`. Do not copy the `main` code.
+- **The patients list endpoint still exposes all patient IDs and facilities.** Object-level reads are scoped by facility on the remediation branch, but `GET /api/patients` still returns every record's minimal fields. The facility mapping is a lab stand-in, not a real authorisation model.
