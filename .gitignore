@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+logs/ai-gateway/*
+!logs/ai-gateway/.gitkeep
+logs/modsec/*
+!logs/modsec/.gitkeep

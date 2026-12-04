@@ -1,0 +1,35 @@
+# Custom rules aimed at logic flaws AI code generators commonly introduce.
+rules:
+  - id: fastapi-path-id-without-ownership-check
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Endpoint fetches a record by path ID but never compares it to the caller identity
+      (x_consumer_username / current_user). Possible IDOR / broken object-level authorization.
+    patterns:
+      - pattern: |
+          @app.get("$PATH")
+          def $FN(..., $ID: $T, ...):
+              ...
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: .*\{.+_?id\}.*
+      - pattern-not-inside: |
+          def $FN(...):
+              ...
+              if <... $X != $USER ...>:
+                  raise HTTPException(...)
+              ...
+    metadata:
+      cwe: "CWE-639: Authorization Bypass Through User-Controlled Key"
+      owasp: "API1:2023 Broken Object Level Authorization"
+
+  - id: sql-fstring-execute
+    languages: [python]
+    severity: ERROR
+    message: SQL built with an f-string and executed. Use parameterised queries.
+    pattern-either:
+      - pattern: $DB.execute(f"...", ...)
+      - pattern: $DB.execute(f"...")
+    metadata:
+      cwe: "CWE-89: SQL Injection"

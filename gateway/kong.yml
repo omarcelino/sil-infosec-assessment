@@ -1,0 +1,65 @@
+_format_version: "3.0"
+_transform: true
+
+services:
+  - name: patients
+    url: http://patients-api:8000
+    routes:
+      - name: patients-route
+        paths: [/api/patients]
+        strip_path: false
+
+  - name: appointments
+    url: http://appointments-api:8000
+    routes:
+      - name: appointments-route
+        paths: [/api/appointments]
+        strip_path: false
+
+  - name: ai-gateway
+    url: http://ai-gateway:8000
+    routes:
+      - name: ai-route
+        paths: [/ai]
+        strip_path: false
+        methods: [POST]
+    plugins:
+      - name: rate-limiting            # stricter for LLM calls (cost + abuse)
+        config:
+          minute: 10
+          limit_by: consumer
+          policy: local
+
+plugins:
+  - name: key-auth
+    config:
+      key_names: [apikey]
+      hide_credentials: true           # don't forward the key to upstreams
+  - name: rate-limiting
+    config:
+      minute: 60
+      limit_by: consumer
+      policy: local
+  - name: request-size-limiting
+    config:
+      allowed_payload_size: 1          # MB
+  - name: correlation-id
+    config:
+      header_name: X-Request-ID
+      generator: uuid
+      echo_downstream: true
+  - name: response-transformer
+    config:
+      add:
+        headers:
+          - "X-Content-Type-Options:nosniff"
+          - "Cache-Control:no-store"
+          - "Strict-Transport-Security:max-age=31536000"
+
+consumers:
+  - username: clinician-portal
+    keyauth_credentials:
+      - key: lab-clinician-key-CHANGE-ME     # lab only; production = Keycloak/OIDC JWT
+  - username: dev-tools
+    keyauth_credentials:
+      - key: lab-devtools-key-CHANGE-ME

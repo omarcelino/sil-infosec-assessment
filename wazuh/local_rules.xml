@@ -1,0 +1,98 @@
+<!--
+  SIL custom Wazuh rules. Copy into the manager:
+    docker cp wazuh/local_rules.xml single-node-wazuh.manager-1:/var/ossec/etc/rules/local_rules.xml
+    docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-control restart
+-->
+
+<!-- ===================== 1. AI guardrail gateway (new log source) ===================== -->
+<group name="sil,ai_guardrail,">
+  <rule id="100100" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="source">ai-gateway</field>
+    <description>SIL AI gateway: $(action) by $(user)</description>
+  </rule>
+
+  <rule id="100101" level="10">
+    <if_sid>100100</if_sid>
+    <field name="action">blocked_phi</field>
+    <description>AI guardrail blocked sensitive data ($(entities)) leaving the network - user $(user)</description>
+    <mitre><id>T1567</id></mitre>
+    <group>data_exfiltration,</group>
+  </rule>
+
+  <rule id="100102" level="8">
+    <if_sid>100100</if_sid>
+    <field name="action">blocked_prompt_injection</field>
+    <description>AI guardrail blocked prompt injection attempt - user $(user)</description>
+  </rule>
+
+  <rule id="100103" level="12" frequency="5" timeframe="300">
+    <if_matched_sid>100102</if_matched_sid>
+    <same_field>user</same_field>
+    <description>Repeated prompt injection attempts (5 in 5 min) by $(user) - possible compromised key or insider probing</description>
+  </rule>
+
+  <rule id="100104" level="12" frequency="3" timeframe="600">
+    <if_matched_sid>100101</if_matched_sid>
+    <same_field>user</same_field>
+    <description>Repeated PHI/secret blocks by $(user) - escalate under Duty to Report policy</description>
+  </rule>
+</group>
+
+<!-- ===================== 2. Shadow AI (consumer LLMs bypassing the gateway) ===================== -->
+<!-- Source: Sysmon Event 22 (DNS query) on Windows endpoints via Wazuh agent -->
+<group name="sil,shadow_ai,">
+  <rule id="100110" level="7">
+    <if_group>sysmon_event_22</if_group>
+    <field name="win.eventdata.queryName" type="pcre2">(?i)(^|\.)(chatgpt\.com|chat\.openai\.com|gemini\.google\.com|claude\.ai|perplexity\.ai|chat\.deepseek\.com|poe\.com|copilot\.microsoft\.com|character\.ai)$</field>
+    <description>Shadow AI: $(win.eventdata.image) on $(win.system.computer) resolved consumer LLM $(win.eventdata.queryName)</description>
+    <mitre><id>T1567</id></mitre>
+  </rule>
+
+  <rule id="100111" level="10" frequency="10" timeframe="900">
+    <if_matched_sid>100110</if_matched_sid>
+    <same_field>win.system.computer</same_field>
+    <description>Sustained Shadow AI use from $(win.system.computer) (10+ lookups in 15 min)</description>
+  </rule>
+</group>
+
+<!-- ===================== 3. Ransomware ===================== -->
+<group name="sil,ransomware,">
+  <!-- Mass file modification / creation seen by FIM (syscheck realtime) -->
+  <rule id="100120" level="12" frequency="50" timeframe="60">
+    <if_matched_sid>550</if_matched_sid>
+    <description>Possible ransomware: 50+ files modified in 60s</description>
+    <mitre><id>T1486</id></mitre>
+  </rule>
+
+  <rule id="100121" level="12">
+    <if_sid>554</if_sid>
+    <field name="file" type="pcre2">(?i)(\.(locked|encrypted|crypt|lockbit|akira|enc)$|(readme|how_to_decrypt|restore_files)[^\\/]*\.(txt|html)$)</field>
+    <description>Possible ransomware: encrypted-extension file or ransom note created ($(file))</description>
+    <mitre><id>T1486</id></mitre>
+  </rule>
+
+  <!-- Inhibit system recovery (Sysmon Event 1 process creation) -->
+  <rule id="100122" level="14">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(vssadmin(\.exe)?\s+delete\s+shadows|wmic(\.exe)?\s+shadowcopy\s+delete|bcdedit(\.exe)?.*recoveryenabled\s+no|wbadmin(\.exe)?\s+delete\s+catalog)</field>
+    <description>Ransomware precursor: shadow copy / recovery deletion on $(win.system.computer)</description>
+    <mitre><id>T1490</id></mitre>
+  </rule>
+</group>
+
+<!-- ===================== 4. WAF (ModSecurity JSON audit log) ===================== -->
+<group name="sil,waf,">
+  <rule id="100130" level="6">
+    <decoded_as>json</decoded_as>
+    <field name="transaction.response.http_code">^403$</field>
+    <description>WAF blocked request from $(transaction.client_ip) to $(transaction.request.uri)</description>
+  </rule>
+
+  <rule id="100131" level="10" frequency="20" timeframe="60">
+    <if_matched_sid>100130</if_matched_sid>
+    <same_field>transaction.client_ip</same_field>
+    <description>WAF: 20+ blocked requests in 60s from $(transaction.client_ip) - active attack / scanner</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+</group>

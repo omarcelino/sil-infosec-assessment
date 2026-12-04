@@ -1,0 +1,15 @@
+[extend]
+useDefault = true
+
+# Extra rules for secrets developers commonly paste into AI assistants
+[[rules]]
+id = "db-connection-string"
+description = "Database connection string with credentials"
+regex = '''(?i)(postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|mssql)://[^:\s]+:[^@\s]+@[^\s'"]+'''
+tags = ["db", "credentials"]
+
+[allowlist]
+description = "Lab-only placeholders and the intentional test fixtures"
+# README and evidence/ quote the README's fake DB strings as documentation. Code files are still scanned.
+paths = ['''gateway/kong\.yml''', '''services/mock-llm/.*''', '''README\.md''', '''evidence/.*\.md''']
+regexes = ['''CHANGE-ME''']

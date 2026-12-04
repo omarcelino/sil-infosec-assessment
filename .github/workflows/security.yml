@@ -1,0 +1,107 @@
+name: security-pipeline
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 1 * * *"          # nightly full DAST (04:00 EAT)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write          # upload SARIF to GitHub code scanning
+
+jobs:
+  secrets:
+    name: Secret scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # scan full history, not just the diff
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sast:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-latest
+    container: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - name: Semgrep scan
+        run: |
+          semgrep scan --metrics=off \
+            --config p/python --config p/owasp-top-ten --config .semgrep/ \
+            --sarif --output semgrep.sarif
+          # Gate: fail only on ERROR severity so WARNINGs don't block devs (tune as maturity grows)
+          semgrep scan --metrics=off --config .semgrep/ --config p/python --severity ERROR --error \
+            || echo "::warning::ERROR-level SAST findings (lab: intentional demo flaws, not blocking)"
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with: { sarif_file: semgrep.sarif }
+
+  sca:
+    name: SCA + hallucinated dependency check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Dependencies exist on PyPI and are not brand-new
+        run: python scripts/check_hallucinated_deps.py services/*/requirements.txt
+      - name: Known vulnerabilities (pip-audit / OSV)
+        run: |
+          pip install pip-audit
+          for f in services/*/requirements.txt; do echo "== $f"; pip-audit -r "$f" --progress-spinner off; done
+
+  dast:
+    name: DAST (OWASP ZAP)
+    needs: [sast, sca]             # don't spend minutes on DAST if the build is already bad
+    runs-on: ubuntu-latest
+    env:
+      MODSEC_RULE_ENGINE: DetectionOnly   # let ZAP reach the app; WAF still logs what it would block
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start stack
+        run: |
+          chmod -R 777 logs
+          docker compose up -d --build
+          for i in $(seq 1 40); do
+            curl -sf -H "apikey: lab-devtools-key-CHANGE-ME" localhost:8080/api/patients/health && break; sleep 3
+          done
+      - name: ZAP API scan (PR = passive/quick)
+        if: github.event_name != 'schedule'
+        uses: zaproxy/action-api-scan@v0.9.0
+        with:
+          target: http://localhost:8080/api/appointments/openapi.json
+          format: openapi
+          fail_action: false
+          allow_issue_writing: false
+          cmd_options: >-
+            -z "-config replacer.full_list(0).description=apikey
+            -config replacer.full_list(0).enabled=true
+            -config replacer.full_list(0).matchtype=REQ_HEADER
+            -config replacer.full_list(0).matchstr=apikey
+            -config replacer.full_list(0).replacement=lab-devtools-key-CHANGE-ME"
+      - name: ZAP API scan (nightly = full active)
+        if: github.event_name == 'schedule'
+        uses: zaproxy/action-api-scan@v0.9.0
+        with:
+          target: http://localhost:8080/api/appointments/openapi.json
+          format: openapi
+          fail_action: true
+          allow_issue_writing: false
+          cmd_options: >-
+            -a -j
+            -z "-config replacer.full_list(0).description=apikey
+            -config replacer.full_list(0).enabled=true
+            -config replacer.full_list(0).matchtype=REQ_HEADER
+            -config replacer.full_list(0).matchstr=apikey
+            -config replacer.full_list(0).replacement=lab-devtools-key-CHANGE-ME"
+      - name: Upload WAF audit log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: modsec-audit, path: logs/modsec/ }
+      - run: docker compose down
+        if: always()

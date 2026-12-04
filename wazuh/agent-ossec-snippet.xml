@@ -1,0 +1,23 @@
+<!--
+  Onboarding the lab's logs as NEW LOG SOURCES on the Wazuh agent (the machine running docker compose).
+  Linux agent: add inside <ossec_config> in /var/ossec/etc/ossec.conf, fix the paths, then:
+    sudo systemctl restart wazuh-agent
+-->
+<ossec_config>
+  <!-- AI guardrail gateway events (JSON lines) -->
+  <localfile>
+    <log_format>json</log_format>
+    <location>/home/YOUR_USER/sil-lab/logs/ai-gateway/events.json</location>
+  </localfile>
+
+  <!-- ModSecurity WAF audit log (JSON) -->
+  <localfile>
+    <log_format>json</log_format>
+    <location>/home/YOUR_USER/sil-lab/logs/modsec/audit.log</location>
+  </localfile>
+
+  <!-- Ransomware canary: realtime FIM on a folder with decoy files -->
+  <syscheck>
+    <directories realtime="yes" check_all="yes" report_changes="no">/srv/shared</directories>
+  </syscheck>
+</ossec_config>
