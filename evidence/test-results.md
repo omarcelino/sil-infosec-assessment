@@ -1,5 +1,9 @@
 # Evidence: README steps 2 and 3 (gateway, WAF, auth, rate limit, AI guardrails)
 
+> **Note on redaction (added after the tests were run):** the `apikey` values in `evidence/modsec-audit-sample.log` were replaced with `REDACTED`. ModSecurity's JSON audit writer logs every request header, including `apikey`, so the sample exposed the lab key. Setting `MODSEC_AUDIT_LOG_PARTS` to exclude part B did not stop this, because the JSON writer ignores that setting. Piping the log through a redaction filter was not possible because this image's ModSecurity rejects `SecAuditLog |program`. The live `logs/modsec/audit.log` still contains the key, and the copy of this sample that was committed before the redaction (commit `486e314`) still contains it in git history. The keys are lab placeholders (`CHANGE-ME`), but a real deployment must not log request headers this way.
+> The test outputs below are otherwise unchanged. The `apikey:` values in the commands are the lab placeholder key, which is left as-is because it is what the README tells the reader to send.
+
+
 Run date: 2026-12-04 (lab host time, UTC). Stack started with `docker compose up -d --build` from the repo `docker-compose.yml`.
 Raw commands and outputs follow the summary table.
 
