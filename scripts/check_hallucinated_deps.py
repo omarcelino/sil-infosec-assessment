@@ -35,6 +35,9 @@ def check(pkg):
             data = json.load(r)
     except urllib.error.HTTPError as e:
         return "FAIL", "not on PyPI (possible hallucination)" if e.code == 404 else f"HTTP {e.code}"
+    except (urllib.error.URLError, OSError, ValueError):
+        # Timeouts, DNS failures, refused connections and bad JSON: fail closed, never skip the check.
+        return "FAIL", "could not verify (network error)"
     uploads = [f["upload_time_iso_8601"] for files in data["releases"].values() for f in files]
     if not uploads:
         return "FAIL", "no released files"
