@@ -1,0 +1,26 @@
+# Semgrep before/after (same command and rule sets)
+
+## BEFORE: branch main, evidence/semgrep-results.txt (scan run 0458f05)
+
+  Scanning 12 files tracked by git with 153 Code rules:
+  Scanning 4 files with 153 python rules.
+ • Findings: 3 (3 blocking)
+│ 3 Code Findings │
+   ❯❯❱ semgrep.sql-fstring-execute
+          ❰❰ Blocking ❱❱
+    ❯❱ semgrep.fastapi-path-id-without-ownership-check
+          ❰❰ Blocking ❱❱
+    ❯❱ semgrep.fastapi-path-id-without-ownership-check
+          ❰❰ Blocking ❱❱
+exit code: 0
+
+## AFTER: branch remediation (this tree)
+
+$ semgrep scan --metrics=off --config p/python --config .semgrep/ services/
+  Scanning 14 files tracked by git with 153 Code rules:
+  Scanning 6 files with 153 python rules.
+ • Findings: 0 (0 blocking)
+Ran 153 rules on 6 files: 0 findings.
+See https://semgrep.dev/docs/reporting-false-negatives/
+
+exit code: 0

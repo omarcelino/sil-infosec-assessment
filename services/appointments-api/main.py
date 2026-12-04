@@ -1,9 +1,8 @@
 """Sample API 2 — Appointments.
 
 Contains TWO INTENTIONAL flaws so SAST/DAST have something real to find:
-  1. SQL injection in /search (classic — SAST + DAST catch it)
-  2. IDOR in /{appt_id} (logic flaw typical of AI-generated code — tools mostly MISS it)
-Fixed versions are in the comments. Do not copy into production.
+Remediation branch: both flaws are fixed (parameterised SQL, owner checks).
+The demo version of this file is on main.
 """
 import sqlite3
 
@@ -28,18 +27,21 @@ def health():
 
 
 @app.get("/api/appointments/search")
-def search(clinic: str):
-    # INTENTIONAL VULN (demo): string-built SQL -> SQL injection
-    rows = db.execute(f"SELECT id, clinic, date FROM appts WHERE clinic = '{clinic}'").fetchall()
-    # FIX: db.execute("SELECT id, clinic, date FROM appts WHERE clinic = ?", (clinic,))
+def search(clinic: str, x_consumer_username: str = Header(default="")):
+    # Parameterised: the payload is treated as data, so injection strings match nothing.
+    # Scoped to the caller's own appointments.
+    rows = db.execute(
+        "SELECT id, clinic, date FROM appts WHERE clinic = ? AND owner = ?",
+        (clinic, x_consumer_username),
+    ).fetchall()
     return [{"id": r[0], "clinic": r[1], "date": r[2]} for r in rows]
 
 
 @app.get("/api/appointments/{appt_id}")
 def get_appt(appt_id: int, x_consumer_username: str = Header(default="")):
-    # INTENTIONAL LOGIC FLAW (demo): no ownership check -> any consumer reads any record (IDOR)
     row = db.execute("SELECT id, owner, patient, clinic, date FROM appts WHERE id = ?", (appt_id,)).fetchone()
-    if not row:
+    # Object-level check: another consumer's record is reported as not found (404), not 403,
+    # so a caller cannot tell whether the ID exists.
+    if not row or not x_consumer_username or row[1] != x_consumer_username:
         raise HTTPException(status_code=404, detail="Not found")
-    # FIX: if row[1] != x_consumer_username: raise HTTPException(404)
     return {"id": row[0], "patient": row[2], "clinic": row[3], "date": row[4]}

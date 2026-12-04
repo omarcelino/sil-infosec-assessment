@@ -1,0 +1,68 @@
+# pytest: remediation regression tests
+# Python 3.13.5, fastapi 0.165.1, pytest 9.2.0
+
+## remediation branch (fixed code)
+$ cd services/appointments-api && pytest -q test_main.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.5, pytest-9.2.0, pluggy-1.7.0 -- /tmp/claude-1000/s/056803531141/scratchpad/testenv/bin/python
+rootdir: /home/lbj236/Documents/sil-lab/services/appointments-api
+plugins: anyio-4.16.0
+collecting ... collected 6 items
+
+test_main.py::test_user_a_reading_user_b_record_gets_404 PASSED          [ 16%]
+test_main.py::test_owner_can_read_own_record PASSED                      [ 33%]
+test_main.py::test_other_owner_cannot_read_clinician_record PASSED       [ 50%]
+test_main.py::test_missing_consumer_header_gets_404 PASSED               [ 66%]
+test_main.py::test_sqli_payload_returns_empty_list_not_500 PASSED        [ 83%]
+test_main.py::test_search_only_returns_callers_own_appointments PASSED   [100%]
+
+=============================== warnings summary ===============================
+../../../../../../tmp/claude-1000/s/056803531141/scratchpad/testenv/lib/python3.13/site-packages/fastapi/testclient.py:1
+
+========================= 6 passed, 1 warning in 0.40s =========================
+
+$ cd services/patients-api && pytest -q test_main.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.5, pytest-9.2.0, pluggy-1.7.0 -- /tmp/claude-1000/s/056803531141/scratchpad/testenv/bin/python
+rootdir: /home/lbj236/Documents/sil-lab/services/patients-api
+plugins: anyio-4.16.0
+collecting ... collected 5 items
+
+test_main.py::test_consumer_reads_patient_at_own_facility PASSED         [ 20%]
+test_main.py::test_consumer_cannot_read_patient_at_other_facility PASSED [ 40%]
+test_main.py::test_other_facility_consumer_gets_404_for_nairobi_patient PASSED [ 60%]
+test_main.py::test_missing_consumer_header_gets_404 PASSED               [ 80%]
+test_main.py::test_unknown_patient_and_out_of_scope_look_identical PASSED [100%]
+
+=============================== warnings summary ===============================
+../../../../../../tmp/claude-1000/s/056803531141/scratchpad/testenv/lib/python3.13/site-packages/fastapi/testclient.py:1
+
+========================= 5 passed, 1 warning in 0.38s =========================
+
+## same tests against main's original code (expected to FAIL: they catch the flaws)
+$ (main/appointments-api/main.py) pytest -v test_main.py
+test_main.py::test_user_a_reading_user_b_record_gets_404 FAILED          [ 16%]
+test_main.py::test_owner_can_read_own_record PASSED                      [ 33%]
+test_main.py::test_other_owner_cannot_read_clinician_record FAILED       [ 50%]
+test_main.py::test_missing_consumer_header_gets_404 FAILED               [ 66%]
+test_main.py::test_sqli_payload_returns_empty_list_not_500 FAILED        [ 83%]
+test_main.py::test_search_only_returns_callers_own_appointments FAILED   [100%]
+FAILED test_main.py::test_user_a_reading_user_b_record_gets_404 - assert 200 ...
+FAILED test_main.py::test_other_owner_cannot_read_clinician_record - assert 2...
+FAILED test_main.py::test_missing_consumer_header_gets_404 - assert 200 == 404
+FAILED test_main.py::test_sqli_payload_returns_empty_list_not_500 - Assertion...
+FAILED test_main.py::test_search_only_returns_callers_own_appointments - Asse...
+==================== 5 failed, 1 passed, 1 warning in 0.40s ====================
+
+$ (main/patients-api/main.py) pytest -v test_main.py
+test_main.py::test_consumer_reads_patient_at_own_facility PASSED         [ 20%]
+test_main.py::test_consumer_cannot_read_patient_at_other_facility FAILED [ 40%]
+test_main.py::test_other_facility_consumer_gets_404_for_nairobi_patient FAILED [ 60%]
+test_main.py::test_missing_consumer_header_gets_404 FAILED               [ 80%]
+test_main.py::test_unknown_patient_and_out_of_scope_look_identical FAILED [100%]
+FAILED test_main.py::test_consumer_cannot_read_patient_at_other_facility - as...
+FAILED test_main.py::test_other_facility_consumer_gets_404_for_nairobi_patient
+FAILED test_main.py::test_missing_consumer_header_gets_404 - assert 200 == 404
+FAILED test_main.py::test_unknown_patient_and_out_of_scope_look_identical - a...
+==================== 4 failed, 1 passed, 1 warning in 0.38s ====================
+
