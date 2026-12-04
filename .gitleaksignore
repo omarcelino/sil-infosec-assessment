@@ -1,0 +1,14 @@
+# Documentation examples only: the README's fake DB strings and evidence files that quote them.
+# Each line is a gitleaks fingerprint. Code files are NOT ignored (leak.py-style demos still block).
+# History fingerprints (commit 486e314, the initial commit):
+486e3143316f071e1465763ba5206f20b59886e4:README.md:db-connection-string:58
+486e3143316f071e1465763ba5206f20b59886e4:README.md:db-connection-string:69
+486e3143316f071e1465763ba5206f20b59886e4:evidence/secret-scan-and-dep-guard.md:db-connection-string:8
+486e3143316f071e1465763ba5206f20b59886e4:evidence/test-results.md:db-connection-string:16
+486e3143316f071e1465763ba5206f20b59886e4:evidence/test-results.md:db-connection-string:169
+# Working-tree fingerprints:
+evidence/secret-scan-and-dep-guard.md:db-connection-string:8
+README.md:db-connection-string:58
+README.md:db-connection-string:69
+evidence/test-results.md:db-connection-string:20
+evidence/test-results.md:db-connection-string:173

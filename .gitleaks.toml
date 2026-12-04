@@ -10,6 +10,5 @@ tags = ["db", "credentials"]
 
 [allowlist]
 description = "Lab-only placeholders and the intentional test fixtures"
-# README and evidence/ quote the README's fake DB strings as documentation. Code files are still scanned.
-paths = ['''gateway/kong\.yml''', '''services/mock-llm/.*''', '''README\.md''', '''evidence/.*\.md''']
+paths = ['''gateway/kong\.yml''', '''services/mock-llm/.*''']
 regexes = ['''CHANGE-ME''']
