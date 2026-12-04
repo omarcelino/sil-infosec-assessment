@@ -1,0 +1,29 @@
+# Two-user IDOR check (stack running in Docker, through Kong on localhost:8080)
+
+Method: each lab consumer's key is sent to each record. Only HTTP status codes are recorded.
+Ownership: appointment 1 belongs to clinician-portal (Cardiology); appointment 2 belongs to dev-tools (Dental).
+Facilities: clinician-portal = Nairobi West (p-001); dev-tools = Kisumu Central (p-002).
+
+Commands (the key values are set in the shell, not printed here):
+  curl -s -o /dev/null -w '%{http_code}' -H "apikey: <consumer key>" localhost:8080/api/appointments/<id>
+  curl -s -o /dev/null -w '%{http_code}' -H "apikey: <consumer key>" localhost:8080/api/patients/<pid>
+
+Key versions: main (79ce809) used lab-*-key-CHANGE-ME; remediation (65fc189) used the rotated lab-*-key-CHANGE-ME-v2 keys.
+
+## Appointments
+| Consumer | Record | Expected | main (79ce809), actual | remediation (65fc189), actual | Result on remediation |
+|---|---|---|---|---|---|
+| clinician-portal | /api/appointments/1 (own) | 200 | 200 | 200 | pass |
+| clinician-portal | /api/appointments/2 (dev-tools's) | 404 | 200 | 404 | pass (main: VULNERABLE, IDOR) |
+| dev-tools | /api/appointments/1 (clinician's) | 404 | 200 | 404 | pass (main: VULNERABLE, IDOR) |
+| dev-tools | /api/appointments/2 (own) | 200 | 200 | 200 | pass |
+
+## Patients
+| Consumer | Record | Expected | main (79ce809), actual | remediation (65fc189), actual | Result on remediation |
+|---|---|---|---|---|---|
+| clinician-portal | /api/patients/p-001 (Nairobi West) | 200 | 200 | 200 | pass |
+| clinician-portal | /api/patients/p-002 (Kisumu Central) | 404 | 200 | 404 | pass (main: VULNERABLE) |
+| dev-tools | /api/patients/p-001 (Nairobi West) | 404 | 200 | 404 | pass (main: VULNERABLE) |
+| dev-tools | /api/patients/p-002 (Kisumu Central) | 200 | 200 | 200 | pass |
+
+Conclusion: main shows the IDOR for appointments (clinician-portal reads dev-tools' record) and the object-level gap for patients (both consumers read both facilities). The remediation branch returns the expected result in all 8 cases.
