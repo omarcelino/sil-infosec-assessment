@@ -1,0 +1,68 @@
+# semgrep: command and output
+
+$ semgrep scan --metrics=off --config p/python --config .semgrep/ services/
+
+               
+               
+┌─────────────┐
+│ Scan Status │
+└─────────────┘
+  Scanning 12 files tracked by git with 153 Code rules:
+  Scanning 4 files with 153 python rules.
+                
+                
+┌──────────────┐
+│ Scan Summary │
+└──────────────┘
+✅ Scan completed successfully.
+ • Findings: 3 (3 blocking)
+ • Rules run: 153
+ • Targets scanned: 4
+ • Parsed lines: ~100.0%
+ • Scan was limited to files tracked by git
+ • For a detailed list of skipped files and lines, run semgrep with the --verbose flag
+Ran 153 rules on 4 files: 3 findings.
+                   
+                   
+┌─────────────────┐
+│ 3 Code Findings │
+└─────────────────┘
+                                     
+    services/appointments-api/main.py
+   ❯❯❱ semgrep.sql-fstring-execute
+          ❰❰ Blocking ❱❱
+          SQL built with an f-string and executed. Use parameterised queries.
+                                                                             
+           33┆ rows = db.execute(f"SELECT id, clinic, date FROM appts WHERE clinic =
+               '{clinic}'").fetchall()                                              
+   
+    ❯❱ semgrep.fastapi-path-id-without-ownership-check
+          ❰❰ Blocking ❱❱
+          Endpoint fetches a record by path ID but never compares it to the caller identity       
+          (x_consumer_username / current_user). Possible IDOR / broken object-level authorization.
+                                                                                                  
+           38┆ @app.get("/api/appointments/{appt_id}")
+           39┆ def get_appt(appt_id: int, x_consumer_username: str = Header(default="")):
+           40┆     # INTENTIONAL LOGIC FLAW (demo): no ownership check -> any consumer reads any record
+               (IDOR)                                                                                  
+           41┆     row = db.execute("SELECT id, owner, patient, clinic, date FROM appts WHERE id = ?",
+               (appt_id,)).fetchone()                                                                 
+           42┆     if not row:
+           43┆         raise HTTPException(status_code=404, detail="Not found")
+           44┆     # FIX: if row[1] != x_consumer_username: raise HTTPException(404)
+           45┆     return {"id": row[0], "patient": row[2], "clinic": row[3], "date": row[4]}
+                                 
+    services/patients-api/main.py
+    ❯❱ semgrep.fastapi-path-id-without-ownership-check
+          ❰❰ Blocking ❱❱
+          Endpoint fetches a record by path ID but never compares it to the caller identity       
+          (x_consumer_username / current_user). Possible IDOR / broken object-level authorization.
+                                                                                                  
+           29┆ @app.get("/api/patients/{pid}")
+           30┆ def get_patient(pid: str):
+           31┆     if pid not in PATIENTS:
+           32┆         raise HTTPException(status_code=404, detail="Not found")
+           33┆     return PATIENTS[pid]
+
+
+exit code: 0

@@ -1,0 +1,18 @@
+# pip-audit: one run per services/*/requirements.txt (pip-audit 2.10.1)
+
+$ pip-audit -r services/ai-gateway/requirements.txt --progress-spinner off
+No known vulnerabilities found
+exit code: 0
+
+$ pip-audit -r services/appointments-api/requirements.txt --progress-spinner off
+No known vulnerabilities found
+exit code: 0
+
+$ pip-audit -r services/mock-llm/requirements.txt --progress-spinner off
+No known vulnerabilities found
+exit code: 0
+
+$ pip-audit -r services/patients-api/requirements.txt --progress-spinner off
+No known vulnerabilities found
+exit code: 0
+
