@@ -9,33 +9,33 @@
   <rule id="100100" level="3">
     <decoded_as>json</decoded_as>
     <field name="source">ai-gateway</field>
-    <description>SIL AI gateway: $(action) by $(user)</description>
+    <description>SIL AI gateway: $(action) by $(dstuser)</description>
   </rule>
 
   <rule id="100101" level="10">
     <if_sid>100100</if_sid>
-    <field name="action">blocked_phi</field>
-    <description>AI guardrail blocked sensitive data ($(entities)) leaving the network - user $(user)</description>
+    <match>"action": "blocked_phi"</match>
+    <description>AI guardrail blocked sensitive data ($(entities)) leaving the network - user $(dstuser)</description>
     <mitre><id>T1567</id></mitre>
     <group>data_exfiltration,</group>
   </rule>
 
   <rule id="100102" level="8">
     <if_sid>100100</if_sid>
-    <field name="action">blocked_prompt_injection</field>
-    <description>AI guardrail blocked prompt injection attempt - user $(user)</description>
+    <match>"action": "blocked_prompt_injection"</match>
+    <description>AI guardrail blocked prompt injection attempt - user $(dstuser)</description>
   </rule>
 
   <rule id="100103" level="12" frequency="5" timeframe="300">
     <if_matched_sid>100102</if_matched_sid>
-    <same_field>user</same_field>
-    <description>Repeated prompt injection attempts (5 in 5 min) by $(user) - possible compromised key or insider probing</description>
+    <same_field>dstuser</same_field>
+    <description>Repeated prompt injection attempts (5 in 5 min) by $(dstuser) - possible compromised key or insider probing</description>
   </rule>
 
   <rule id="100104" level="12" frequency="3" timeframe="600">
     <if_matched_sid>100101</if_matched_sid>
-    <same_field>user</same_field>
-    <description>Repeated PHI/secret blocks by $(user) - escalate under Duty to Report policy</description>
+    <same_field>dstuser</same_field>
+    <description>Repeated PHI/secret blocks by $(dstuser) - escalate under Duty to Report policy</description>
   </rule>
 </group>
 

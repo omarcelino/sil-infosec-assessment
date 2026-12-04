@@ -1,0 +1,54 @@
+# Wazuh rules: manager-only validation (wazuh-logtest)
+
+Environment: wazuh/wazuh-manager:4.14.11 (Docker Hub has no `latest` tag), run alone with
+`docker run -d --name wazuh-mgr -m 2g wazuh/wazuh-manager:4.14.11`. No indexer, dashboard or agents.
+Rules file: wazuh/local_rules.xml, copied with `docker cp` and loaded with `wazuh-control restart`.
+Event inputs are real lines from evidence/events.json and logs/modsec/audit.log, plus one
+synthetic WAF line with http_code changed to 200 for the negative case.
+
+## 1. Load errors found and fixed
+| Error | Cause | Fix |
+|---|---|---|
+| `Failure to read rule 100101. Field 'action' is static.` | `<field name="action">value</field>` (exact static value) is rejected by this analysisd version. Bisect showed only 100101 and 100102 failed. | Changed to `<match>"action": "blocked_phi"</match>` (raw JSON text). `analysisd -t` now exits 0 with no errors or warnings. |
+| `$(user)` renders blank | The JSON decoder names the key `dstuser` (logtest phase 2). | Descriptions use `$(dstuser)`. |
+
+## 2. Test results (logtest, one session per set)
+| Case | Input | Expected | Actual | Result |
+|---|---|---|---|---|
+| 100100 allowed | 1 allowed event | 100100 only | 100100 only | PASS |
+| 100102 injection | 1 blocked_prompt_injection | 100102 | 100102 | PASS |
+| 100101 PHI/secret | DB connection string event | 100101 | 100101 (entities DB_CONN_STRING) | PASS |
+| 100101 PHI/secret | MRN event | 100101 | 100101 (entities MRN) | PASS |
+| Negative: allowed | allowed event | no 100101/100102 | 100100 only | PASS |
+| 100130 WAF 403 | real 403 entry from audit.log | 100130 | 100130 (client_ip, uri, http_code decoded) | PASS |
+| Negative: WAF 200 | same entry, http_code 200 | no 100130 | rule 1002 (generic), not 100130 | PASS |
+| 100131 WAF burst | 20 x 403 same client_ip | 100131 at the 20th | 100130 x19, 100131 at #20 | PASS |
+| 100103 injection burst | 5 x blocked_prompt_injection, same user | 100103 at #5 | 100102 x5, no 100103 | **FAIL** |
+| 100103 (8 events) | 8 x same event | 100103 | 0 hits | **FAIL** |
+| 100104 PHI burst | 3 x blocked_phi, same user | 100104 at #3 | 0 hits | **FAIL** |
+
+## 3. Why 100103 and 100104 do not fire
+Both use `<same_field>dstuser</same_field>`. Removing the same_field line makes 100103 fire
+(one global count at 5). With `data.dstuser` or `data.user` it does not fire. So the per-user
+grouping does not work with the field names the JSON decoder produces. Not fixed: the fix is a
+design decision (which field to group on, or a change to the gateway's audit schema).
+Current state: the rules load, but the per-user frequency rules are NOT validated.
+
+## 4. Rules with no realistic sample: NOT VALIDATED
+- 100110 / 100111 (Sysmon Event 22 shadow AI): needs a Windows endpoint with the Sysmon agent.
+- 100120 / 100121 (FIM ransomware): needs a monitored directory and an agent.
+- 100122 (Sysmon Event 1 shadow-copy deletion): needs Sysmon event data.
+They load without error but are not tested here. Their decoders are not present in a manager-only
+container, so logtest cannot decode them from a synthetic line.
+
+## Summary
+| Rule | Load | Logtest | Status |
+|---|---|---|---|
+| 100100 | OK | PASS | validated |
+| 100101 | OK (after static-field fix) | PASS | validated |
+| 100102 | OK (after static-field fix) | PASS | validated |
+| 100103 | OK | FAIL (same_field) | not working |
+| 100104 | OK | FAIL (same_field) | not working |
+| 100130 | OK | PASS | validated |
+| 100131 | OK | PASS | validated |
+| 100110, 100111, 100120, 100121, 100122 | OK | not tested | NOT VALIDATED |
