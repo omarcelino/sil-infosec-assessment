@@ -32,7 +32,7 @@ docker compose ps
 
 ### 2. Prove the gateway, auth and WAF work
 ```bash
-K="apikey: lab-clinician-key-CHANGE-ME"
+K="apikey: lab-clinician-key-CHANGE-ME-v2"
 
 # No key -> 401 from Kong
 curl -i localhost:8080/api/patients

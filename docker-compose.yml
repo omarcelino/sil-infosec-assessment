@@ -21,6 +21,7 @@ services:
       MODSEC_AUDIT_LOG_TYPE: Serial
     volumes:
       - ./logs/modsec:/var/log/modsec
+      - ./waf/REQUEST-900-CUSTOM.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-CUSTOM.conf:ro
     networks: [edge]
     depends_on: [kong]
 

@@ -59,7 +59,7 @@ plugins:
 consumers:
   - username: clinician-portal
     keyauth_credentials:
-      - key: lab-clinician-key-CHANGE-ME     # lab only; production = Keycloak/OIDC JWT
+      - key: lab-clinician-key-CHANGE-ME-v2     # lab only; production = Keycloak/OIDC JWT
   - username: dev-tools
     keyauth_credentials:
-      - key: lab-devtools-key-CHANGE-ME
+      - key: lab-devtools-key-CHANGE-ME-v2

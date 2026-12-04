@@ -1,0 +1,69 @@
+# WAF credential logging: fix and verification (post-submission-hardening)
+
+## Problem
+ModSecurity's JSON audit writer (v3.0.17, CRS 4.31.0 image) logs every request header in
+transaction.request.headers, including credential headers. SecAuditLogParts and
+SecAuditLog piping do not stop it (see evidence/test-results.md, redaction note).
+
+## Method used: option (a), a per-request ctl:auditLogParts rule
+Option (b), the redaction sidecar, was not needed because option (a) worked.
+
+ctl:auditLogParts=-B removes part B (the request headers) from the audit entry for the
+transaction it is set on. The JSON writer honours it per transaction, even though
+SecAuditLogParts did not change its output.
+
+Rule file: waf/REQUEST-900-CUSTOM.conf
+  SecRule REQUEST_HEADERS:apikey        "@rx ." "id:1000001,phase:1,pass,nolog,ctl:auditLogParts=-B"
+  SecRule REQUEST_HEADERS:Authorization "@rx ." "id:1000002,phase:1,pass,nolog,ctl:auditLogParts=-B"
+  SecRule REQUEST_HEADERS:Cookie        "@rx ." "id:1000003,phase:1,pass,nolog,ctl:auditLogParts=-B"
+
+Mounted in docker-compose.yml (waf service) into the CRS rules glob, which loads it before
+REQUEST-901:
+  - ./waf/REQUEST-900-CUSTOM.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-CUSTOM.conf:ro
+
+## Approaches tried and rejected
+1. SecAuditLogParts=ABFHZ (MODSEC_AUDIT_LOG_PARTS): the apikey still appeared. The JSON writer
+   ignores this setting.
+2. SecAuditLog piped to a redaction script (SecAuditLog |/usr/local/bin/redact-audit): rejected by
+   the image's ModSecurity at startup ("Invalid input: SecAuditLog |...").
+3. Mounting a custom file over modsecurity-override.conf: the image's entrypoint runs `touch` on it
+   and fails ("read-only file system") when it is a bind mount.
+4. A regex key selector REQUEST_HEADERS:/(?i)^(apikey|...)$/: did not match "Authorization".
+   Replaced with explicit named selectors.
+
+## Commands run (method verification)
+  docker compose restart waf           # after each rule change, and to reopen the audit log
+  curl -H "apikey: <key>" localhost:8080/api/patients                              # 200, not logged (RelevantOnly)
+  curl -H "apikey: <key>" "localhost:8080/api/appointments/search?clinic=x'%20OR%20'1'='1"      # 403
+  curl -H "Authorization: Bearer <token>" "...same SQLi URL..."                    # 403
+  curl -H "Cookie: session=<value>"       "...same SQLi URL..."                    # 403
+  grep -q -- "<value>" logs/modsec/audit.log      # reports found / not found only
+
+## Results
+| Check | Result |
+|---|---|
+| apikey placeholder value in logs/modsec/audit.log | not found |
+| Authorization token value in logs/modsec/audit.log | not found |
+| Cookie value in logs/modsec/audit.log | not found |
+| 403 entries: client_ip present | yes (3/3) |
+| 403 entries: uri present | yes (3/3) |
+| 403 entries: http_code present (403) | yes (3/3) |
+| 403 entries: request headers still logged | no (3/3) |
+
+Note: the 200 request is not written to the audit log at all (SecAuditLogEngine RelevantOnly),
+so there is no 200 entry to check. The 403 entries are what Wazuh rules 100130/100131 use.
+
+## Key rotation (lab placeholders)
+Placeholder keys in gateway/kong.yml, .github/workflows/security.yml and README.md were rotated:
+  lab-clinician-key-CHANGE-ME  -> lab-clinician-key-CHANGE-ME-v2
+  lab-devtools-key-CHANGE-ME   -> lab-devtools-key-CHANGE-ME-v2
+Kong and the WAF were restarted. README step 2 was re-run with the new key:
+  no key -> 401; old key -> 401; new key -> 200; SQLi -> 403; 65 requests -> 59 x 200 then 6 x 429
+  (the rate-limit window rolled over partway through the loop).
+Older evidence files keep the historical commands they were run with, and are not edited.
+
+## Still true
+- Log lines from before this change still contain the old credential values. They were moved
+  out of the repo (not committed), and the old values are still in git history (commit 486e314).
+- The rule covers apikey, Authorization and Cookie only. Other sensitive headers would still be
+  logged; add a rule for each new one.
