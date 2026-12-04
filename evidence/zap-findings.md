@@ -1,6 +1,6 @@
 # ZAP DAST findings: run 47320241008 (PR-mode quick scan)
 
-Source: `zap_scan` artifact from the `security-pipeline` run on `main`, ZAP 2.17.1, generated 2026-12-04 10:56 UTC. Full reports are in `zap-report.html`, `zap-report.json` and `zap-report.md`.
+Figures are taken from `evidence/zap-report.json` (ZAP 2.17.1). Source: `zap_scan` artifact from the `security-pipeline` run on `main`, ZAP 2.17.1, generated 2026-12-04 10:56 UTC. Full reports are in `zap-report.html`, `zap-report.json` and `zap-report.md`.
 
 The nightly full active scan has not run yet. This summary covers the PR-mode quick scan only.
 
@@ -8,16 +8,16 @@ The nightly full active scan has not run yet. This summary covers the PR-mode qu
 
 | # | Alert (plugin) | Risk | ZAP confidence | Where | Verdict | Fix |
 |---|---|---|---|---|---|---|
-| 1 | SQL Injection (40018) | High | Low (ZAP) | `GET /api/appointments/search?clinic=` | **True positive**, confirmed in code | Parameterised query |
-| 2 | Server Error 500 (100000) | Low | Medium | Same endpoint, `clinic=5;URL='...'` | **True positive**, symptom of #1 | Fixed by #1, and return a generic error |
-| 3 | Client Error 404 (100000) | Informational | Medium | Probe paths such as `/`, `/3260318938409950270` | **False positive** for security. Expected 404s from fuzzing | None needed |
-| 4 | Non-Storable Content (10049) | Informational | Low | `/api/appointments/*` responses | **False positive** for this lab. `no-store` is set on purpose by Kong's `response-transformer` | Accepted risk, documented |
+| 1 | SQL Injection (40018) | High | Low (1 instance) | `GET /api/appointments/search?clinic=` | **True positive**, confirmed in code | Parameterised query |
+| 2 | Server Error 500 (100000) | Low | High (1 instance) | Same endpoint, `clinic=5;URL='...'` | **True positive**, symptom of #1 | Fixed by #1, and return a generic error |
+| 3 | Client Error 404 (100000) | Informational | High (24 instances) | Probe paths such as `/`, `/3260318938409950270` | **False positive** for security. Expected 404s from fuzzing | None needed |
+| 4 | Non-Storable Content (10049) | Informational | Medium (4 instances) | `/api/appointments/*` responses | **False positive** for this lab. `no-store` is set on purpose by Kong's `response-transformer` | Accepted risk, documented |
 
 ## 1. SQL injection (true positive)
 
 - **Evidence:** a single quote in `clinic` produced `HTTP/1.1 500 Internal Server Error`.
 - **Code:** `services/appointments-api/main.py`, `search()` builds the query with an f-string: `f"... WHERE clinic = '{clinic}'"`. The code confirms the finding.
-- **Why ZAP's confidence is low:** ZAP scored it Low, but the 500 on a quote and the string-built SQL make it real. Treat ZAP's confidence as a hint, not a verdict.
+- **Why ZAP's confidence is low:** ZAP scored it Low (confidence code 1), but the 500 on a quote and the string-built SQL make it real. Treat ZAP's confidence as a hint, not a verdict.
 - **Fix:** `db.execute("SELECT id, clinic, date FROM appts WHERE clinic = ?", (clinic,))`. The fix is already in the code comments.
 - **Re-scan:** not done yet. It would show the 500 and the SQLi alert gone after the fix.
 
