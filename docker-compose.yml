@@ -55,6 +55,8 @@ services:
       LLM_URL: ${LLM_URL:-http://mock-llm:8000/v1/chat/completions}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LOG_PATH: /var/log/ai-gateway/events.json
+      # Keyed prompt hash for the audit log. Set a real value outside the lab.
+      PROMPT_HASH_KEY: ${PROMPT_HASH_KEY:-CHANGE-ME-lab-prompt-hash-key}
     volumes:
       - ./logs/ai-gateway:/var/log/ai-gateway
     networks: [internal, egress]

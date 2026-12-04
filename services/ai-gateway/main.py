@@ -5,6 +5,7 @@ Output guardrails: strip PII from the model's response.
 Audit            : JSON event per request (entity TYPES only, never values) -> SIEM.
 """
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -100,6 +101,17 @@ def redact(text: str, entities: set) -> str:
     return anonymizer.anonymize(text=text, analyzer_results=found, operators=ops).text
 
 
+# Keyed hash for audit correlation. A plain SHA-256 of short prompts can be reversed by guessing,
+# so the key is required and the service refuses to start without it.
+PROMPT_HASH_KEY = os.environ.get("PROMPT_HASH_KEY", "").encode()
+if not PROMPT_HASH_KEY:
+    raise RuntimeError("PROMPT_HASH_KEY must be set")
+
+
+def prompt_hmac(prompt: str) -> str:
+    return hmac.new(PROMPT_HASH_KEY, prompt.encode(), hashlib.sha256).hexdigest()
+
+
 app = FastAPI(title="AI Guardrail Gateway", docs_url=None, redoc_url=None)
 
 
@@ -113,7 +125,7 @@ async def chat(request: Request, x_consumer_username: str = Header(default="unkn
         raise HTTPException(400, "messages required")
     prompt = "\n".join(str(m.get("content", "")) for m in messages)
     base = {"request_id": rid, "user": x_consumer_username,
-            "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()[:16], "prompt_len": len(prompt)}
+            "prompt_hmac_sha256": prompt_hmac(prompt), "prompt_len": len(prompt)}
 
     # 1. prompt injection
     if INJECTION_RE.search(prompt):
